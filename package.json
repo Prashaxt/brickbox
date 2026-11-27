@@ -95,6 +95,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
+    "dev": "tsup --watch",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "peerDependencies": {
