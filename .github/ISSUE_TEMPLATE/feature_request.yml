@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a new option, shape or behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Options are a public contract (names, defaults, units), so new ones start as an issue.
+        Please read the house rules and the out-of-scope list in [CONTRIBUTING.md](https://github.com/Prashaxt/brickbox/blob/main/CONTRIBUTING.md) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What do you propose?
+      description: An option name, its values and its default, and a small usage example.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What did you try instead?
+      description: Plain CSS, existing options, another library.
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost
+      description: Rough idea of the size it adds, and whether it needs work while the element is idle.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: It is not on the out-of-scope list (WebGL or Three.js, 3D models, per-child depth, animation presets).
+        - label: I searched the existing issues.

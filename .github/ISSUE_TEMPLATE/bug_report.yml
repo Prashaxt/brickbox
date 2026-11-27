@@ -1,0 +1,72 @@
+name: Bug report
+description: Something looks wrong or behaves wrongly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A small, reproducible example is the fastest way to a fix.
+        Check [Troubleshooting](https://brickbox.js.org/docs#troubleshooting) first, it covers the most common causes.
+  - type: input
+    id: version
+    attributes:
+      label: brickbox version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: How are you using it?
+      options:
+        - React (brickbox/react)
+        - Custom element (brickbox/element)
+        - Plain JavaScript (brickbox)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: "Safari 18.1, Chrome 131, Firefox 133..."
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: OS or device
+      placeholder: "Windows 11, macOS 15, iPhone 14 (iOS 18)..."
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal example
+      description: Code, or a link to the playground, CodePen or StackBlitz. Remove everything not needed to show the problem.
+      render: html
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or recording
+      description: Optional, but very helpful for anything visual. Drag the file in here.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: The wrapper holds exactly one element child, and `opacity`, `filter` and `overflow` are on the wrapper, not on the child.
+        - label: I searched the existing issues.

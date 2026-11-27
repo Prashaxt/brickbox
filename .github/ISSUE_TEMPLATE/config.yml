@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://brickbox.js.org/docs
+    about: Options, rules, troubleshooting and migration notes.
+  - name: Playground
+    url: https://brickbox.js.org/playground
+    about: Try every option live. A playground link makes a great bug report.
+  - name: Report a security vulnerability
+    url: https://github.com/Prashaxt/brickbox/security/advisories/new
+    about: Please report security problems privately, not as a public issue.

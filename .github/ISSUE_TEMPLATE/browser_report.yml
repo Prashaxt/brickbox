@@ -1,0 +1,56 @@
+name: Browser test report
+description: Tell us what works and what breaks in a browser or device you tried.
+labels: ["browser-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Safari, Firefox and older phones are where 3D rendering differs most. A report that says "all fine" is just as useful as a bug.
+        Easiest way to test: open `demo/test-0.4.0.html` (build first, then `npx serve .`) or the [playground](https://brickbox.js.org/playground).
+  - type: input
+    id: version
+    attributes:
+      label: brickbox version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: OS or device
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result
+      options:
+        - Everything I tried worked
+        - Mostly worked, some problems
+        - Broken
+    validations:
+      required: true
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: What did you try?
+      options:
+        - label: Hover tilt
+        - label: Drag
+        - label: Press and sink (`pressSink`)
+        - label: Shadow
+        - label: Nesting (`lift`)
+        - label: Colours following hover, theme or class changes
+        - label: "`clip-path` shapes"
+        - label: Touch (real device)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: What looked wrong, with screenshots or a recording if you can. If the test page shows failed checks, paste which ones.
