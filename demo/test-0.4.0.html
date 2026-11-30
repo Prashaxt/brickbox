@@ -51,7 +51,7 @@
 <h2>1. Automatic checks</h2>
 <p class="note">These press, drag and rebuild real boxes with synthetic pointer events and read the DOM. Timings depend on your machine.</p>
 <p id="summary">Running…</p>
-<p class="controls"><button class="primary" id="rerun">Run the checks again</button></p>
+<p class="controls"><button class="primary" id="rerun">Run the checks again</button><button id="copy-res">Copy the result line</button><span id="ua" class="note" style="margin:0"></span></p>
 <table><thead><tr><th style="width:42%">Check</th><th style="width:9%">Result</th><th>What it saw</th></tr></thead><tbody id="results"></tbody></table>
 <div id="lab" style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none"></div>
 
@@ -147,6 +147,11 @@
   const flat = { x: 0, y: 0 };
   const fire = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
   const centre = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const firePt = (target, type, x, y, pointerType = 'mouse') => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType, pointerId: pointerType === 'touch' ? 2 : 1, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+  /** The tilt brickbox last set, in degrees, read from the rotating layer. null when there is no such layer. */
+  const tiltOf = (w) => { const el = $('[data-bb=obj]', w); const m = el && (el.style.transform || '').match(/rotateX\((-?[\d.e-]+)deg\) rotateY\((-?[\d.e-]+)deg\)/); return m ? { x: +m[1], y: -m[2] } : null; };
+  /** A point a fraction of the way across the element's box. */
+  const at = (el, fx, fy) => { const r = el.getBoundingClientRect(); return [r.left + r.width * fx, r.top + r.height * fy]; };
   const press = async (w, target = w) => { const [x, y] = centre(target); fire(target, 'pointerdown', x, y); const v = pv(w); fire(window, 'pointerup', x, y); return v; };
 
   /* ------------------------------------------------------------ 1. automatic checks */
@@ -356,6 +361,229 @@
       return { ok: na === 0 && nb === 0 && nc > 0, detail: `none: ${na}, transparent: ${nb}, normal: ${nc} strips` };
     });
 
+    // ---------------------------------------------------------------- interaction, structure and the house rules
+    const CARD = '<div class="card blue" style="width:200px;height:120px"><span>card</span> <button class="inner">go</button></div>';
+    const REST = { x: 14, y: 22 };
+    const closeTo = (a, b, e = 0.3) => Math.abs(a - b) < e;
+    const same = (t, x, y, e = 0.3) => !!t && closeTo(t.x, x, e) && closeTo(t.y, y, e);
+    const fmt = (t) => (t ? `x ${t.x.toFixed(1)}, y ${t.y.toFixed(1)}` : 'none');
+    const leaveEl = (el) => el.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', pointerId: 1 }));
+    const stillTilt = (t) => (t === null ? 'no tilt layer' : fmt(t));
+
+    // House rule 1: the element stays real
+    await check('real element: the child is the same node, still connected, still focusable', async () => {
+      const w = document.createElement('div'); w.innerHTML = CARD; lab.appendChild(w); const child = w.firstElementChild;
+      const b = brickbox(w, { depth: 30 }); const btn = $('button', child); btn.focus();
+      const ok = child.isConnected && $('[data-bb=sink]', w).contains(child) && document.activeElement === btn;
+      b.destroy(); const back = child.parentElement === w; w.remove();
+      return { ok: ok && back, detail: `inside the structure: ${ok}, back in the wrapper after destroy(): ${back}` };
+    });
+    await check('real element: clicks reach a button inside, and a drag does not fire a click', async () => {
+      const t = make(lab, CARD, { control: 'drag' }); let clicks = 0; $('button', t.child).addEventListener('click', () => clicks++);
+      const btn = $('button', t.child), [x, y] = centre(btn);
+      fire(btn, 'pointerdown', x, y); fire(window, 'pointerup', x, y); btn.click(); const afterPress = clicks;
+      fire(btn, 'pointerdown', x, y); fire(window, 'pointermove', x + 60, y); fire(window, 'pointerup', x + 60, y); btn.click(); const afterDrag = clicks;
+      t.remove(); return { ok: afterPress === 1 && afterDrag === 1, detail: `after a plain press: ${afterPress} click (want 1), after a drag: ${afterDrag} (want still 1)` };
+    });
+    await check('real element: text stays selectable in hover mode', async () => {
+      const t = make(lab, CARD, { control: 'hover' }); const us = getComputedStyle(t.child).userSelect; const ws = t.wrap.style.userSelect; t.remove();
+      return { ok: us !== 'none' && ws === '', detail: `child user-select: ${us}, wrapper inline user-select: "${ws}"` };
+    });
+    await check('real element: destroy() gives back the original HTML (an empty style="" attribute is let through)', async () => {
+      const bad = [], plain = (h) => h.replace(/ style=""/g, '');
+      for (const [name, html, o] of [['card', CARD, { control: 'both', pressSink: 50, shadow: 'bottom' }], ['donut', SHAPES.donut, { sideColor: 'red', edgeColor: 'auto' }], ['button', '<button style="padding:8px 16px">Buy</button>', {}]]) {
+        // No inline display on the wrapper, so brickbox chooses one itself and has to undo it.
+        const w = document.createElement('div'); w.innerHTML = html; lab.appendChild(w); const before = w.outerHTML;
+        const b = brickbox(w, { depth: 30, ...o }); b.destroy(); if (plain(w.outerHTML) !== plain(before)) bad.push(`${name}: ${w.outerHTML.slice(0, 160)}`); w.remove();
+      }
+      return { ok: bad.length === 0, detail: bad.length ? 'changed: ' + bad.join(' | ') : 'card, donut and button all came back identical' };
+    });
+
+    // House rule 4: gentle with the page
+    await check('gentle: wrapping an element does not change its size', async () => {
+      const bad = [];
+      for (const [name, html] of [['card', CARD], ['donut', SHAPES.donut], ['button', '<button style="padding:8px 16px">Buy</button>']]) {
+        const w = document.createElement('div'); w.style.display = 'inline-block'; w.innerHTML = html; lab.appendChild(w);
+        const a = w.getBoundingClientRect(), b = brickbox(w, { depth: 30 }), c = w.getBoundingClientRect();
+        if (Math.abs(a.width - c.width) > 0.5 || Math.abs(a.height - c.height) > 0.5) bad.push(`${name} ${a.width}x${a.height} became ${c.width}x${c.height}`);
+        b.destroy(); w.remove();
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : 'card, donut and button kept their size' };
+    });
+    await check('gentle: walls and shadow are hidden from assistive tech and ignore the pointer', async () => {
+      const t = make(lab, CARD, { shadow: 'bottom' }); const walls = $('[data-bb=walls]', t.wrap), sh = shadowOf(t.wrap), strip = $('i', walls);
+      const a = walls.getAttribute('aria-hidden') === 'true', b = getComputedStyle(walls).pointerEvents === 'none', c = getComputedStyle(strip).pointerEvents === 'none';
+      const d = !!sh && (sh.getAttribute('aria-hidden') === 'true') && getComputedStyle(sh).pointerEvents === 'none'; t.remove();
+      return { ok: a && b && c && d, detail: `walls aria-hidden: ${a}, walls pointer-events none: ${b}, strip: ${c}, shadow hidden and inert: ${d}` };
+    });
+    await check('gentle: nothing touches the network or storage while the box is used', async () => {
+      const calls = [], keep = {};
+      const spy = (obj, name, label) => { if (!obj || typeof obj[name] !== 'function') return; keep[label] = [obj, name, obj[name]]; obj[name] = function (...a) { calls.push(label); return keep[label][2].apply(this, a); }; };
+      spy(window, 'fetch', 'fetch'); spy(XMLHttpRequest.prototype, 'open', 'XHR'); spy(navigator, 'sendBeacon', 'beacon');
+      for (const n of ['setItem', 'getItem', 'removeItem']) spy(Storage.prototype, n, 'storage.' + n);
+      try {
+        const t = make(lab, CARD, { control: 'both', shadow: 'followLight', pressSink: 40 }); const [x, y] = centre(t.child);
+        fire(t.child, 'pointermove', x, y); fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 40, y); fire(window, 'pointerup', x + 40, y);
+        t.box.update({ depth: 50, sideColor: 'red' }); t.child.classList.add('tk-red'); await wait(100); t.remove();
+      } finally { for (const [o, n, f] of Object.values(keep)) o[n] = f; }
+      return { ok: calls.length === 0, detail: calls.length ? 'calls: ' + calls.join(', ') : 'no fetch, XHR, beacon or storage calls' };
+    });
+    await check('gentle: it works inside a wrapper that has its own layout (margin, flex child)', async () => {
+      const host = document.createElement('div'); host.style.cssText = 'display:flex;gap:10px;width:600px'; lab.appendChild(host);
+      const a = document.createElement('div'); a.innerHTML = CARD; a.style.cssText = 'margin:7px;flex:none'; host.appendChild(a);
+      const before = a.getBoundingClientRect(), box = brickbox(a, { depth: 30 }), after = a.getBoundingClientRect();
+      box.destroy(); host.remove();
+      return { ok: closeTo(before.left, after.left, 0.5) && closeTo(before.top, after.top, 0.5) && closeTo(before.width, after.width, 0.5), detail: `left ${before.left} to ${after.left}, top ${before.top} to ${after.top}` };
+    });
+
+    // House rule 3: quiet at rest
+    await check('quiet at rest: no timers are started while idle', async () => {
+      const t = make(lab, CARD, { control: 'both', shadow: 'followLight' }); window.__tick.stop(); await wait(200);
+      let n = 0; const st = window.setTimeout, si = window.setInterval;
+      window.setTimeout = (...a) => { n++; return st(...a); }; window.setInterval = (...a) => { n++; return si(...a); };
+      await new Promise((r) => st(r, 600)); window.setTimeout = st; window.setInterval = si; window.__tick.start(); t.remove();
+      return { ok: n === 0, detail: `${n} setTimeout or setInterval calls in 600 ms` };
+    });
+
+    // Hover
+    await check('hover: the tilt follows the pointer and returns to rest on leave', async () => {
+      const t = make(lab, CARD, { control: 'hover' }); const rest = tiltOf(t.wrap), r = {};
+      for (const [k, fx, fy] of [['centre', 0.5, 0.5], ['right', 0.95, 0.5], ['left', 0.05, 0.5], ['bottom', 0.5, 0.95], ['top', 0.5, 0.05]]) { const [x, y] = at(t.wrap, fx, fy); fire(t.child, 'pointermove', x, y); r[k] = tiltOf(t.wrap); }
+      leaveEl(t.wrap); const back = tiltOf(t.wrap); t.remove();
+      const ok = same(rest, 14, 22) && same(r.centre, 4.2, 6.6) && same(r.right, 14 * 0.3 - 0, 22 * 0.3 - 0.9 * 42, 0.6) && r.left.y > 22 && r.bottom.x < 14 && r.top.x > 14 && same(back, 14, 22);
+      return { ok, detail: `rest ${fmt(rest)}; centre ${fmt(r.centre)} (want 4.2, 6.6); right ${fmt(r.right)}; left ${fmt(r.left)}; bottom ${fmt(r.bottom)}; top ${fmt(r.top)}; after leave ${fmt(back)}` };
+    });
+    await check('hover: reverseHover flips the direction', async () => {
+      const a = make(lab, CARD, { control: 'hover' }), b = make(lab, CARD, { control: 'hover', reverseHover: true });
+      const [x, y] = at(a.wrap, 0.95, 0.9); fire(a.child, 'pointermove', x, y); const [x2, y2] = at(b.wrap, 0.95, 0.9); fire(b.child, 'pointermove', x2, y2);
+      const ta = tiltOf(a.wrap), tb = tiltOf(b.wrap); a.remove(); b.remove();
+      return { ok: ta.y < 22 && tb.y > 22 && ta.x < 14 && tb.x > 14, detail: `normal ${fmt(ta)}, reversed ${fmt(tb)}` };
+    });
+    await check('hover: springBack false keeps the tilt after the pointer leaves', async () => {
+      const t = make(lab, CARD, { control: 'hover', springBack: false }); const [x, y] = at(t.wrap, 0.95, 0.5); fire(t.child, 'pointermove', x, y);
+      const during = tiltOf(t.wrap); leaveEl(t.wrap); const after = tiltOf(t.wrap); t.remove();
+      return { ok: same(after, during.x, during.y, 0.01) && !same(after, 14, 22), detail: `while hovering ${fmt(during)}, after leave ${fmt(after)}` };
+    });
+    await check('hover: the corner of a rounded shape does not count as inside', async () => {
+      const t = make(lab, SHAPES.donut, { control: 'hover' }); const [x, y] = at(t.wrap, 0.5, 0.5); fire(t.child, 'pointermove', x, y);
+      const hole = tiltOf(t.wrap); const [cx0, cy0] = at(t.wrap, 0.02, 0.02); fire(t.child, 'pointermove', cx0, cy0); const corner = tiltOf(t.wrap); t.remove();
+      return { ok: same(hole, 14, 22, 0.01) && same(corner, 14, 22, 0.01), detail: `over the hole ${fmt(hole)}, over the empty corner ${fmt(corner)} (both want the resting tilt)` };
+    });
+    await check('control: static ignores the pointer, and drag ignores plain hover', async () => {
+      const a = make(lab, CARD, { control: 'static' }), b = make(lab, CARD, { control: 'drag' });
+      const [x, y] = at(a.wrap, 0.9, 0.5); fire(a.child, 'pointermove', x, y); const [x2, y2] = at(b.wrap, 0.9, 0.5); fire(b.child, 'pointermove', x2, y2);
+      const ta = tiltOf(a.wrap), tb = tiltOf(b.wrap); a.remove(); b.remove();
+      return { ok: same(ta, 14, 22, 0.01) && same(tb, 14, 22, 0.01), detail: `static ${fmt(ta)}, drag ${fmt(tb)} (both want the resting tilt)` };
+    });
+    await check('hover: a custom resting tilt is used', async () => {
+      const t = make(lab, CARD, { control: 'hover', tilt: { x: -5, y: 9 } }); const a = tiltOf(t.wrap); const [x, y] = at(t.wrap, 0.5, 0.5); fire(t.child, 'pointermove', x, y); leaveEl(t.wrap); const b = tiltOf(t.wrap); t.remove();
+      return { ok: same(a, -5, 9, 0.01) && same(b, -5, 9, 0.01), detail: `at start ${fmt(a)}, after hover and leave ${fmt(b)}` };
+    });
+
+    // Drag and press
+    await check('drag: the tilt follows the drag by sensitivity, and springs back on release', async () => {
+      const t = make(lab, CARD, { control: 'drag' }); const [x, y] = centre(t.child);
+      fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 60, y + 40); const d = tiltOf(t.wrap); fire(window, 'pointerup', x + 60, y + 40); const after = tiltOf(t.wrap); t.remove();
+      return { ok: same(d, 14 - 40 * 0.5, 22 - 60 * 0.5, 0.01) && same(after, 14, 22, 0.01), detail: `dragged ${fmt(d)} (want x -6, y -8); after release ${fmt(after)} (want x 14, y 22)` };
+    });
+    await check('drag: a move under 5px is a click, not a drag', async () => {
+      const t = make(lab, CARD, { control: 'drag' }); const [x, y] = centre(t.child); fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 3, y + 2);
+      const d = tiltOf(t.wrap); fire(window, 'pointerup', x + 3, y + 2); t.remove();
+      return { ok: same(d, 14, 22, 0.01), detail: `after a 3px move ${fmt(d)} (want the resting tilt)` };
+    });
+    await check('drag: reverseDrag flips the direction, and sensitivity scales it', async () => {
+      const a = make(lab, CARD, { control: 'drag', reverseDrag: true }), b = make(lab, CARD, { control: 'drag', advanced: { sensitivity: 1 } });
+      const [x, y] = centre(a.child); fire(a.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 20, y + 10); const ta = tiltOf(a.wrap); fire(window, 'pointerup', x + 20, y + 10);
+      const [x2, y2] = centre(b.child); fire(b.child, 'pointerdown', x2, y2); fire(window, 'pointermove', x2 + 20, y2 + 10); const tb = tiltOf(b.wrap); fire(window, 'pointerup', x2 + 20, y2 + 10); a.remove(); b.remove();
+      return { ok: same(ta, 14 + 5, 22 + 10, 0.01) && same(tb, 14 - 10, 22 - 20, 0.01), detail: `reversed ${fmt(ta)} (want x 19, y 32); sensitivity 1: ${fmt(tb)} (want x 4, y 2)` };
+    });
+    await check('drag: the tilt never goes past maxAngle', async () => {
+      const a = make(lab, CARD, { control: 'drag' }), b = make(lab, CARD, { control: 'drag', maxAngle: 30 });
+      const [x, y] = centre(a.child); fire(a.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 3000, y - 3000); const ta = tiltOf(a.wrap); fire(window, 'pointerup', x + 3000, y - 3000);
+      const [x2, y2] = centre(b.child); fire(b.child, 'pointerdown', x2, y2); fire(window, 'pointermove', x2 - 3000, y2 + 3000); const tb = tiltOf(b.wrap); fire(window, 'pointerup', x2 - 3000, y2 + 3000); a.remove(); b.remove();
+      return { ok: same(ta, 60, -60, 0.01) && same(tb, -30, 30, 0.01), detail: `default ${fmt(ta)} (want x 60, y -60); maxAngle 30: ${fmt(tb)} (want x -30, y 30)` };
+    });
+    await check('drag: springBack false leaves the box where you dropped it', async () => {
+      const t = make(lab, CARD, { control: 'drag', springBack: false }); const [x, y] = centre(t.child);
+      fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 40, y); fire(window, 'pointerup', x + 40, y); const a = tiltOf(t.wrap); t.remove();
+      return { ok: same(a, 14, 22 - 20, 0.01), detail: `after release ${fmt(a)} (want x 14, y 2)` };
+    });
+    await check('both: after a drag, hover resumes under the pointer, or it springs back if the pointer left', async () => {
+      // Aim with the wrapper, which never rotates. The child's own box moves as it tilts.
+      const t = make(lab, CARD, { control: 'both' }); const [x, y] = at(t.wrap, 0.5, 0.5);
+      fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 50, y); fire(window, 'pointerup', x, y); const inside = tiltOf(t.wrap);
+      fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 50, y); fire(window, 'pointerup', x + 900, y + 900); const outside = tiltOf(t.wrap); t.remove();
+      return { ok: same(inside, 4.2, 6.6, 0.3) && same(outside, 14, 22, 0.3), detail: `released over the box ${fmt(inside)} (want hover 4.2, 6.6); released far away ${fmt(outside)} (want rest 14, 22)` };
+    });
+    await check('press: --bb-p drops while pressed, returns to 1 when a drag starts and on release', async () => {
+      const t = make(lab, CARD, { control: 'drag', pressSink: 50 }); const [x, y] = centre(t.child);
+      fire(t.child, 'pointerdown', x, y); const down = pv(t.wrap); fire(window, 'pointermove', x + 30, y); const moved = pv(t.wrap); fire(window, 'pointerup', x + 30, y); const up = pv(t.wrap);
+      fire(t.child, 'pointerdown', x, y); const down2 = pv(t.wrap); fire(window, 'pointerup', x, y); const up2 = pv(t.wrap); t.remove();
+      return { ok: down === '0.5' && moved === '1' && up === '1' && down2 === '0.5' && up2 === '1', detail: `down ${down} (0.5), after dragging starts ${moved} (1), released ${up} (1); plain press ${down2} (0.5), released ${up2} (1)` };
+    });
+
+    // ignore areas and disabled
+    await check('ignore: a selector and a data attribute both hold the box still and block press and drag', async () => {
+      const html = '<div class="card blue" style="width:220px;height:140px;position:relative"><div class="knob" style="position:absolute;right:10px;top:10px;width:40px;height:40px"></div><div data-brickbox-ignore class="knob2" style="position:absolute;left:10px;top:10px;width:40px;height:40px"></div>body</div>';
+      const t = make(lab, html, { control: 'both', pressSink: 50, ignore: '.knob' }); const [bx, by] = at(t.wrap, 0.5, 0.8); fire(t.child, 'pointermove', bx, by); const held = tiltOf(t.wrap);
+      const res = [];
+      for (const sel of ['.knob', '.knob2']) {
+        const k = $(sel, t.child), [x, y] = centre(k); fire(k, 'pointermove', x, y); const hover = tiltOf(t.wrap);
+        fire(k, 'pointerdown', x, y); const p = pv(t.wrap); fire(window, 'pointermove', x + 60, y + 30); const dr = tiltOf(t.wrap); fire(window, 'pointerup', x + 60, y + 30);
+        res.push(same(hover, held.x, held.y, 0.01) && p !== '0.5' && same(dr, held.x, held.y, 0.01));
+      }
+      fire(t.child, 'pointerdown', bx, by); const body = pv(t.wrap); fire(window, 'pointerup', bx, by); t.remove();
+      return { ok: res[0] && res[1] && body === '0.5', detail: `selector area still: ${res[0]}, attribute area still: ${res[1]}, pressing the body presses: ${body === '0.5'}` };
+    });
+    await check('disabled: no tilt and no press, and update({ disabled: false }) turns it on', async () => {
+      const t = make(lab, CARD, { control: 'both', pressSink: 50, disabled: true }); const [x, y] = at(t.wrap, 0.95, 0.5);
+      fire(t.child, 'pointermove', x, y); const a = tiltOf(t.wrap); fire(t.child, 'pointerdown', x, y); const p = pv(t.wrap); fire(window, 'pointerup', x, y);
+      t.box.update({ disabled: false }); fire(t.child, 'pointermove', x, y); const b = tiltOf(t.wrap); t.remove();
+      const idle = a === null || same(a, 14, 22, 0.01);
+      return { ok: idle && (p === '' || p === '1') && !!b && b.y < 22, detail: `while disabled: ${stillTilt(a)}, --bb-p "${p}"; after enabling: ${fmt(b)}` };
+    });
+
+    // Touch
+    await check('touch: hover does nothing, and a horizontal drag tilts while vertical swipes are left to scrolling', async () => {
+      const mk = (o) => make(lab, CARD, { control: 'hover', ...o });
+      const a = mk({}), b = mk({ touchScroll: false }); const [x, y] = centre(a.child), [x2, y2] = centre(b.child);
+      firePt(a.child, 'pointermove', x, y, 'touch'); const idle = tiltOf(a.wrap);
+      firePt(a.child, 'pointerdown', x, y, 'touch'); firePt(window, 'pointermove', x + 60, y + 40, 'touch'); const ta = tiltOf(a.wrap); firePt(window, 'pointerup', x + 60, y + 40, 'touch');
+      firePt(b.child, 'pointerdown', x2, y2, 'touch'); firePt(window, 'pointermove', x2 + 60, y2 + 40, 'touch'); const tb = tiltOf(b.wrap); firePt(window, 'pointerup', x2 + 60, y2 + 40, 'touch'); a.remove(); b.remove();
+      return { ok: same(idle, 14, 22, 0.01) && same(ta, 14, 22 - 30, 0.01) && same(tb, 14 - 20, 22 - 30, 0.01), detail: `touch hover ${fmt(idle)}; touchScroll true: ${fmt(ta)} (want x 14, y -8); touchScroll false: ${fmt(tb)} (want x -6, y -8)` };
+    });
+
+    // Updates and resizing
+    await check('update: new options take effect, and keys set to undefined go back to the default', async () => {
+      const t = make(lab, CARD, { control: 'hover', tilt: { x: 3, y: 4 } }); const a = tiltOf(t.wrap);
+      t.box.update({ tilt: { x: 30, y: 40 } }); const b = tiltOf(t.wrap); t.box.update({ tilt: undefined }); const c = tiltOf(t.wrap); t.remove();
+      return { ok: same(a, 3, 4, 0.01) && same(b, 30, 40, 0.01) && same(c, 14, 22, 0.01), detail: `start ${fmt(a)}, after update ${fmt(b)}, after resetting ${fmt(c)} (want the default 14, 22)` };
+    });
+    await check('resize: the walls follow when the element changes size', async () => {
+      const t = make(lab, CARD); const longest = () => Math.max(...[...t.wrap.querySelectorAll('[data-bb=walls] i')].map((i) => parseFloat(i.style.width)));
+      const w0 = longest(); t.child.style.width = '300px'; await wait(200); const w1 = longest(); t.remove();
+      return { ok: w1 > w0 + 60, detail: `longest wall strip ${w0.toFixed(0)}px, after widening the element by 100px: ${w1.toFixed(0)}px` };
+    });
+    await check('destroy: every event listener it added is removed again', async () => {
+      const add = EventTarget.prototype.addEventListener, rem = EventTarget.prototype.removeEventListener, live = [];
+      const same = (r, t, type, fn, cap) => r.t === t && r.type === type && r.fn === fn && r.cap === cap;
+      const capOf = (o) => (typeof o === 'boolean' ? o : !!(o && o.capture));
+      EventTarget.prototype.addEventListener = function (type, fn, o) { if (!live.some((r) => same(r, this, type, fn, capOf(o)))) live.push({ t: this, type, fn, cap: capOf(o) }); return add.call(this, type, fn, o); };
+      EventTarget.prototype.removeEventListener = function (type, fn, o) { const i = live.findIndex((r) => same(r, this, type, fn, capOf(o))); if (i >= 0) live.splice(i, 1); return rem.call(this, type, fn, o); };
+      let left = [];
+      try {
+        const t = make(lab, CARD, { control: 'both', pressSink: 50, shadow: 'bottom' }); const [x, y] = at(t.wrap, 0.5, 0.5);
+        fire(t.child, 'pointermove', x, y); fire(t.child, 'pointerdown', x, y); fire(window, 'pointermove', x + 40, y); fire(window, 'pointerup', x + 40, y);
+        t.box.update({ depth: 40 }); t.box.destroy(); left = live.map((r) => `${r.t === window ? 'window' : r.t === document ? 'document' : r.t.nodeName?.toLowerCase() || 'target'}.${r.type}`); t.wrap.remove();
+      } finally { EventTarget.prototype.addEventListener = add; EventTarget.prototype.removeEventListener = rem; }
+      return { ok: left.length === 0, detail: left.length ? `still attached after destroy(): ${left.join(', ')}` : 'every listener was removed' };
+    });
+    await check('destroy: the wrapper is left clean (no display, cursor or touch-action)', async () => {
+      const w = document.createElement('div'); w.innerHTML = CARD; lab.appendChild(w); const b = brickbox(w, { control: 'both' }); b.destroy();
+      const left = w.getAttribute('style'); w.remove();
+      return { ok: !left, detail: `style attribute after destroy(): ${left === null ? 'none' : '"' + left + '"'}` };
+    });
+
     // performance
     const salt = Math.random();
     await check('speed: 30 identical donuts (cold path)', async () => {
@@ -382,8 +610,17 @@
     const s = $('#summary'); s.textContent = `${passed} of ${checked.length} checks passed` + (passed === checked.length ? '. Everything works.' : '. Look at the FAIL rows.');
     s.style.color = passed === checked.length ? '#00873a' : 'var(--red)';
     window.__results = rows;
+    const failing = checked.filter((r) => r.state === 'fail').map((r) => r.name);
+    window.__summaryText = `${new Date().toISOString().slice(0, 10)} | ${navigator.userAgent} | ${passed}/${checked.length} passed` + (failing.length ? ` | FAIL: ${failing.join('; ')}` : '');
+    $('#ua').textContent = navigator.userAgent;
   }
   $('#rerun').onclick = () => { $('#summary').textContent = 'Running…'; runChecks(); };
+  $('#copy-res').onclick = async () => {
+    const text = window.__summaryText || 'The checks have not finished yet.';
+    try { await navigator.clipboard.writeText(text); $('#copy-res').textContent = 'Copied'; }
+    catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('#copy-res').textContent = 'Copied'; }
+    setTimeout(() => { $('#copy-res').textContent = 'Copy the result line'; }, 1500);
+  };
 
   /* ------------------------------------------------------------ live readouts */
   const lives = [];
