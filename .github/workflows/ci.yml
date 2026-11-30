@@ -17,3 +17,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run size
+      - name: Package loads in Node and ships only what it should
+        run: node scripts/check-package.mjs
+      - name: Lint package.json and exports
+        run: npx --yes publint@0.3.25
+      - name: Check that the types resolve for every module system
+        run: npx --yes @arethetypeswrong/cli@0.18.5 --pack .
