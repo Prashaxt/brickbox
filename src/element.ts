@@ -27,8 +27,11 @@ function read(el: HTMLElement): BrickBoxOptions {
   };
 }
 
+/** HTMLElement does not exist on a server. Falling back to an empty class lets the module be imported there; `defineBrickBox()` still does nothing without a browser. */
+const Base = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) as typeof HTMLElement;
+
 /** `<brick-box>`: wrap exactly one element child. Define it after the page has parsed (module scripts do). */
-export class BrickBoxElement extends HTMLElement {
+export class BrickBoxElement extends Base {
   static observedAttributes = ATTRS;
   private inst?: BrickBoxInstance;
   connectedCallback() { if (!this.inst) this.inst = brickbox(this, read(this)); }
