@@ -25,7 +25,7 @@ function registerProps() {
   try { CSS.registerProperty({ name: '--bb-p', syntax: '<number>', inherits: true, initialValue: '1' }); } catch { /* already registered */ }
 }
 
-interface Resolved {
+export interface Resolved {
   depth: number | string; control: Control; tx: number; ty: number; max: number;
   springBack: boolean; springDur: number; pressSink?: number | string; pressDur: number; shadow?: string; lift?: number | string;
   side: string; shading: boolean; light: number; persp: number; edge: string; edgeW: number;
@@ -33,7 +33,8 @@ interface Resolved {
   tol: number; sens: number; bounce: number; cull: boolean; track: boolean;
 }
 
-function resolve(o: BrickBoxOptions): Resolved {
+/** Fills in every default. Pure: it reads no DOM, so it is exported for the unit tests (not part of the public API). */
+export function resolve(o: BrickBoxOptions): Resolved {
   const a = o.advanced || {};
   if ((o as { pressDepth?: unknown }).pressDepth !== undefined) devWarn('pressDepth was renamed to pressSink in 0.3.0. It is now a percent of depth (0 to 99) and pressDepth is ignored.');
   const side = (o.sideColor ?? 'match').trim();
