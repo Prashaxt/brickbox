@@ -18,7 +18,7 @@ Every change is checked against these six rules.
 ## Ways to help
 
 - **Report a bug.** Use the bug report form. Include the browser and version, your OS or device, a minimal example that reproduces it (a playground link is perfect), what you expected, and a screenshot or short recording if you can.
-- **Test in more browsers.** Use the browser test report form. Safari, Firefox and older phones are where 3D rendering differs most, especially for nesting, shadows and colour tracking. "Everything worked" is a useful report.
+- **Test in more browsers.** Use the browser test report form. Safari, Firefox and older phones are where 3D rendering differs most, especially for nesting, shadows and colour tracking. "Everything worked" is a useful report. Add your result to the table in [TESTING.md](TESTING.md), or use the browser test report form.
 - **Improve the docs and examples.** The website at brickbox.js.org is maintained separately. If a docs page is wrong or unclear, open an issue here and name the page.
 - **Suggest a feature.** See the next section first.
 
@@ -106,7 +106,7 @@ The jsdom tests run the real engine, but against a fake layout, because jsdom ha
 
 ### Checking the DOM engine by hand
 
-Build, serve the repo (`npx serve .`) and open `demo/test-0.4.0.html`. It runs automatic checks and has interactive sections for press, shadow, dragging, colour tracking, `calc()` shapes and nesting. Every check should pass in the browsers you try. Use "Copy the result line" to share the outcome. If your change adds behaviour, add a check or a section there, and a test in `test/dom.test.ts` when the logic does not depend on rendering.
+Build, serve the repo (`npx serve .`) and open `demo/test-0.4.0.html`. It runs automatic checks and has interactive sections for press, shadow, dragging, colour tracking, `calc()` shapes and nesting. Every check should pass in the browsers you try. Use "Copy the result line" to share the outcome, and see [TESTING.md](TESTING.md) for what is tested where and which browsers have been checked. If your change adds behaviour, add a check or a section there, and a test in `test/dom.test.ts` when the logic does not depend on rendering.
 
 A change to `src/core.ts`, `src/structure.ts` or anything visual needs this page to pass in at least one real browser before it is merged. CI cannot do this for you.
 
