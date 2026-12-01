@@ -389,12 +389,12 @@
       const t = make(lab, CARD, { control: 'hover' }); const us = getComputedStyle(t.child).userSelect; const ws = t.wrap.style.userSelect; t.remove();
       return { ok: us !== 'none' && ws === '', detail: `child user-select: ${us}, wrapper inline user-select: "${ws}"` };
     });
-    await check('real element: destroy() gives back the original HTML (an empty style="" attribute is let through)', async () => {
-      const bad = [], plain = (h) => h.replace(/ style=""/g, '');
+    await check('real element: destroy() gives back exactly the original HTML', async () => {
+      const bad = [];
       for (const [name, html, o] of [['card', CARD, { control: 'both', pressSink: 50, shadow: 'bottom' }], ['donut', SHAPES.donut, { sideColor: 'red', edgeColor: 'auto' }], ['button', '<button style="padding:8px 16px">Buy</button>', {}]]) {
         // No inline display on the wrapper, so brickbox chooses one itself and has to undo it.
         const w = document.createElement('div'); w.innerHTML = html; lab.appendChild(w); const before = w.outerHTML;
-        const b = brickbox(w, { depth: 30, ...o }); b.destroy(); if (plain(w.outerHTML) !== plain(before)) bad.push(`${name}: ${w.outerHTML.slice(0, 160)}`); w.remove();
+        const b = brickbox(w, { depth: 30, ...o }); b.destroy(); if (w.outerHTML !== before) bad.push(`${name}: ${w.outerHTML.slice(0, 160)}`); w.remove();
       }
       return { ok: bad.length === 0, detail: bad.length ? 'changed: ' + bad.join(' | ') : 'card, donut and button all came back identical' };
     });
@@ -581,7 +581,7 @@
     await check('destroy: the wrapper is left clean (no display, cursor or touch-action)', async () => {
       const w = document.createElement('div'); w.innerHTML = CARD; lab.appendChild(w); const b = brickbox(w, { control: 'both' }); b.destroy();
       const left = w.getAttribute('style'); w.remove();
-      return { ok: !left, detail: `style attribute after destroy(): ${left === null ? 'none' : '"' + left + '"'}` };
+      return { ok: left === null, detail: `style attribute after destroy(): ${left === null ? 'none' : '"' + left + '"'}` };
     });
 
     // performance

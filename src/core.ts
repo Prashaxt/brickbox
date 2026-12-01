@@ -615,6 +615,7 @@ export function brickbox(root: HTMLElement, options: BrickBoxOptions = {}): Bric
       root.style.touchAction = '';
       root.style.cursor = '';
       if (setDisplay) root.style.display = '';
+      if (!root.getAttribute('style')) root.removeAttribute('style'); // do not leave an empty style="" behind
       if (st.built) { root.insertBefore(child, persp); persp.remove(); }
     },
   };
