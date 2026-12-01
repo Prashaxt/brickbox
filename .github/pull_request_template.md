@@ -6,7 +6,7 @@ Related issue (required for new options or changed defaults): #
 
 ## How I tested it
 
-- [ ] `npm run typecheck`, `npm test`, `npm run build` and `npm run size` pass
+- [ ] `npm run typecheck`, `npm test`, `npm run build`, `npm run size` and `node scripts/check-package.mjs` pass
 - Browsers and devices tried:
 
 ## Size

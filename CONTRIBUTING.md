@@ -33,7 +33,7 @@ Out of scope: WebGL or Three.js, 3D models, per-child depth, and built-in animat
 
 ## Setup
 
-You need Node 18 or newer.
+You need Node 22.18 or newer to work on brickbox. The build tool (tsup 9) asks for it, and the test runner needs 22.12 or newer. The published package itself declares Node 18 or newer for the people who use it.
 
 ```
 git clone https://github.com/Prashaxt/brickbox.git
@@ -43,6 +43,7 @@ npm run typecheck
 npm test
 npm run build
 npm run size
+node scripts/check-package.mjs
 ```
 
 To work on the code with the demo open, use two terminals:
@@ -63,9 +64,13 @@ Layout of the code:
 - `src/react.tsx`: the React wrapper
 - `src/element.ts`: the `<brick-box>` custom element
 - `src/types.ts`: the public options, with doc comments
-- `test/`: Vitest unit tests for the pure logic
+- `test/`: the Vitest tests (see "How we test" below)
+  - `test/*.test.ts`: unit tests for pure logic (geometry, parsing, `resolve()` defaults)
+  - `test/ssr.test.tsx`: server rendering and importing in plain Node
+  - `test/dom.test.ts`: pointer, option and lifecycle logic under jsdom, with a fake layout (`test/helpers/fake-layout.ts`)
 - `demo/`: the demo and a test page with automatic checks
 - `scripts/size.mjs`: prints bundle sizes and fails when one is over its budget
+- `scripts/check-package.mjs`: loads the built package in Node and checks what would be published
 
 ## Adding or changing an option
 
@@ -84,14 +89,26 @@ Then open an issue or mention the change in your pull request so the website doc
 
 1. Fork the repo and branch from `main`, for example `fix/centered-resize`.
 2. Keep the pull request focused on one idea.
-3. Add or update tests for pure logic (geometry, parsing, option handling). The DOM engine needs a real browser, so check anything visual by hand and show it (see below).
-4. Run `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. All must pass.
+3. Add or update tests. Pure logic goes in a unit test. Pointer, option and lifecycle behaviour goes in `test/dom.test.ts`. Anything visual is checked by hand in a real browser and shown in the pull request (see below).
+4. Run `npm run typecheck`, `npm test`, `npm run build`, `npm run size` and `node scripts/check-package.mjs`. All must pass.
 5. Add a line under `## Unreleased` at the top of `CHANGELOG.md` (create the heading if it is missing).
 6. Open the pull request using the template.
 
+### How we test
+
+CI runs these on every pull request. A red CI means the pull request is not ready to merge:
+
+- the typecheck and all Vitest tests: unit tests, server rendering, and the jsdom tests
+- the build, the size budget, and `scripts/check-package.mjs`
+- `publint` and `are-the-types-wrong`, which check the package's `exports` and types
+
+The jsdom tests run the real engine, but against a fake layout, because jsdom has no layout and no 3D. They prove the logic (which way the tilt goes, when a press sinks, what `destroy()` cleans up). They cannot prove how anything looks, and no automated check here does. That is why the test page below is still needed.
+
 ### Checking the DOM engine by hand
 
-Build, serve the repo (`npx serve .`) and open `demo/test-0.4.0.html`. It runs automatic checks and has interactive sections for press, shadow, dragging, colour tracking, `calc()` shapes and nesting. Every check should pass in the browsers you try. If your change adds behaviour, add a check or a section there.
+Build, serve the repo (`npx serve .`) and open `demo/test-0.4.0.html`. It runs automatic checks and has interactive sections for press, shadow, dragging, colour tracking, `calc()` shapes and nesting. Every check should pass in the browsers you try. Use "Copy the result line" to share the outcome. If your change adds behaviour, add a check or a section there, and a test in `test/dom.test.ts` when the logic does not depend on rendering.
+
+A change to `src/core.ts`, `src/structure.ts` or anything visual needs this page to pass in at least one real browser before it is merged. CI cannot do this for you.
 
 ### Visual changes
 
