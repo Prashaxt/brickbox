@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { colorAt, outline, parseGradient, scaleRadii, splitTop } from '../src/geometry';
+import { colorAt, outline, parseGradient, scaleRadii, sideOfAngle, splitTop } from '../src/geometry';
 
 describe('outline', () => {
   it('gives four corner points for a sharp rectangle, counter-clockwise from top-left', () => {
@@ -79,5 +79,28 @@ describe('gradient parsing', () => {
     const p = parseGradient('linear-gradient(180deg, rgb(0, 0, 0), rgb(100, 100, 100))')!;
     expect(colorAt(p, 50, 0, 100, 100)).toBe('rgba(0,0,0,1)');
     expect(colorAt(p, 50, 100, 100, 100)).toBe('rgba(100,100,100,1)');
+  });
+});
+
+describe('sideOfAngle', () => {
+  it.each([
+    [0, 'bottom'], [20, 'bottom'], [44.9, 'bottom'], [-44.9, 'bottom'], [360, 'bottom'],
+    [90, 'left'], [100, 'left'], [45.1, 'left'], [134.9, 'left'], [450, 'left'],
+    [-90, 'right'], [270, 'right'], [300, 'right'], [-100, 'right'], [-45.1, 'right'], [-134.9, 'right'],
+    [180, 'top'], [-180, 'top'], [200, 'top'], [135.1, 'top'], [-135.1, 'top'], [540, 'top'], [-540, 'top'],
+  ])('maps %s degrees to %s', (degrees, side) => {
+    expect(sideOfAngle(degrees * Math.PI / 180)).toBe(side);
+  });
+
+  it.each([NaN, Infinity, -Infinity])('uses bottom for %s', angle => {
+    expect(sideOfAngle(angle)).toBe('bottom');
+  });
+
+  it('classifies the walls of a counter-clockwise rectangle in outline order', () => {
+    const points = outline(100, 50, [0, 0, 0, 0], 0.25);
+    expect(points.map(([x, y], i) => {
+      const [nextX, nextY] = points[(i + 1) % points.length];
+      return sideOfAngle(Math.atan2(nextY - y, nextX - x));
+    })).toEqual(['left', 'bottom', 'right', 'top']);
   });
 });

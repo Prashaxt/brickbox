@@ -339,3 +339,13 @@ export function flatten(total: number, at: (t: number) => Pt, tol: number, step 
   }
   return out;
 }
+
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+
+/** The outward side of a counter-clockwise screen edge, given its angle in radians. */
+export function sideOfAngle(angle: number): Side {
+  if (!Number.isFinite(angle)) return 'bottom';
+  const quarter = Math.PI / 2;
+  const sector = Math.round((angle % (4 * quarter)) / quarter);
+  return (['bottom', 'left', 'top', 'right'] as const)[(sector + 4) % 4];
+}
