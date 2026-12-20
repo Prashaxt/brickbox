@@ -342,10 +342,15 @@ export function flatten(total: number, at: (t: number) => Pt, tol: number, step 
 
 export type Side = 'top' | 'right' | 'bottom' | 'left';
 
-/** The outward side of a counter-clockwise screen edge, given its angle in radians. */
-export function sideOfAngle(angle: number): Side {
-  if (!Number.isFinite(angle)) return 'bottom';
-  const quarter = Math.PI / 2;
-  const sector = Math.round((angle % (4 * quarter)) / quarter);
-  return (['bottom', 'left', 'top', 'right'] as const)[(sector + 4) % 4];
+/**
+ * Which side of the box a wall faces, from the wall's edge angle (radians, as Math.atan2 gives it on screen, y down).
+ * The outline runs counter-clockwise on screen, so the wall faces the direction (-sin a, cos a).
+ */
+export function sideOfAngle(a: number): Side {
+  if (!Number.isFinite(a)) return 'bottom';
+  const t = ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI; // -PI up to PI
+  if (t >= -Math.PI / 4 && t < Math.PI / 4) return 'bottom';
+  if (t >= Math.PI / 4 && t < (3 * Math.PI) / 4) return 'left';
+  if (t >= -(3 * Math.PI) / 4 && t < -Math.PI / 4) return 'right';
+  return 'top';
 }
