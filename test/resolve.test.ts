@@ -9,7 +9,7 @@ describe('resolve: defaults', () => {
     expect(resolve({})).toEqual({
       depth: 24, control: 'hover', tx: 14, ty: 22, max: 60,
       springBack: true, springDur: 700, pressSink: undefined, pressDur: 150, shadow: undefined, lift: undefined,
-      side: 'match', shading: true, light: 315, persp: 1000, edge: 'none', edgeW: 1,
+      side: 'match', sides: { top: 'match', right: 'match', bottom: 'match', left: 'match' }, followsFace: true, shading: true, light: 315, persp: 1000, edge: 'none', edgeW: 1,
       touchScroll: true, disabled: false, reverseHover: false, reverseDrag: false, ignore: undefined,
       tol: 0.25, sens: 0.5, bounce: 1, cull: true, track: true,
     });
@@ -17,7 +17,7 @@ describe('resolve: defaults', () => {
 
   it('treats explicit undefined like "not given"', () => {
     const all = Object.fromEntries(
-      ['depth', 'control', 'tilt', 'maxAngle', 'springBack', 'springDuration', 'pressSink', 'pressDuration', 'sideColor', 'shading', 'light', 'perspective', 'edgeColor', 'edgeWidth', 'touchScroll', 'disabled', 'reverseHover', 'reverseDrag', 'ignore', 'shadow', 'lift', 'advanced']
+      ['depth', 'control', 'tilt', 'maxAngle', 'springBack', 'springDuration', 'pressSink', 'pressDuration', 'sideColor', 'sideTopColor', 'sideRightColor', 'sideBottomColor', 'sideLeftColor', 'shading', 'light', 'perspective', 'edgeColor', 'edgeWidth', 'touchScroll', 'disabled', 'reverseHover', 'reverseDrag', 'ignore', 'shadow', 'lift', 'advanced']
         .map((k) => [k, undefined]),
     ) as BrickBoxOptions;
     expect(resolve(all)).toEqual(resolve({}));
@@ -30,7 +30,7 @@ describe('resolve: every option is read', () => {
   const advanced: Required<Advanced> = { tolerance: 0.5, sensitivity: 1.5, bounce: 0.25, cull: false, trackColor: false };
   const all: Required<Omit<BrickBoxOptions, 'advanced'>> & { advanced: Required<Advanced> } = {
     depth: '2rem', control: 'drag', tilt: { x: 5, y: -8 }, maxAngle: 45, springBack: false, springDuration: 300,
-    pressSink: '60%', pressDuration: 90, sideColor: '#336699', shading: true, light: 'bottom-right', perspective: 800,
+    pressSink: '60%', pressDuration: 90, sideColor: '#336699', sideTopColor: '#111', sideRightColor: '#222', sideBottomColor: '#333', sideLeftColor: '#444', shading: true, light: 'bottom-right', perspective: 800,
     edgeColor: 'auto', edgeWidth: 3, reverseHover: true, reverseDrag: true, ignore: '.knob', touchScroll: false,
     disabled: true, shadow: 'followLight 12px 2px red', lift: 10, advanced,
   };
@@ -39,7 +39,7 @@ describe('resolve: every option is read', () => {
     expect(resolve(all)).toEqual({
       depth: '2rem', control: 'drag', tx: 5, ty: -8, max: 45,
       springBack: false, springDur: 300, pressSink: '60%', pressDur: 90, shadow: 'followLight 12px 2px red', lift: 10,
-      side: '#336699', shading: true, light: 135, persp: 800, edge: 'auto', edgeW: 3,
+      side: '#336699', sides: { top: '#111', right: '#222', bottom: '#333', left: '#444' }, followsFace: false, shading: true, light: 135, persp: 800, edge: 'auto', edgeW: 3,
       touchScroll: false, disabled: true, reverseHover: true, reverseDrag: true, ignore: '.knob',
       tol: 0.5, sens: 1.5, bounce: 0.25, cull: false, track: false,
     });
@@ -113,6 +113,31 @@ describe('resolve: sideColor and shading', () => {
   it('keeps "none" and "transparent" as they are, with no default shading', () => {
     expect(resolve({ sideColor: 'none' })).toMatchObject({ side: 'none', shading: false });
     expect(resolve({ sideColor: 'transparent' })).toMatchObject({ side: 'transparent', shading: false });
+  });
+});
+
+describe('resolve: per-side colours', () => {
+  it('every side falls back to sideColor', () => {
+    expect(resolve({ sideColor: 'red' }).sides).toEqual({ top: 'red', right: 'red', bottom: 'red', left: 'red' });
+    expect(resolve({}).sides).toEqual({ top: 'match', right: 'match', bottom: 'match', left: 'match' });
+  });
+
+  it('a side-specific value overrides sideColor for that side only, and is trimmed', () => {
+    const r = resolve({ sideColor: 'red', sideTopColor: ' blue ', sideLeftColor: 'none' });
+    expect(r.sides).toEqual({ top: 'blue', right: 'red', bottom: 'red', left: 'none' });
+    expect(r.side).toBe('red');
+  });
+
+  it('shading still depends only on sideColor, and an explicit shading wins', () => {
+    expect(resolve({ sideTopColor: 'red' }).shading).toBe(true);
+    expect(resolve({ sideColor: 'red', sideTopColor: 'match' }).shading).toBe(false);
+    expect(resolve({ sideTopColor: 'red', shading: false }).shading).toBe(false);
+  });
+
+  it('followsFace is true while any side is match', () => {
+    expect(resolve({ sideColor: 'red' }).followsFace).toBe(false);
+    expect(resolve({ sideColor: 'red', sideBottomColor: 'match' }).followsFace).toBe(true);
+    expect(resolve({ sideTopColor: 'red', sideRightColor: 'red', sideBottomColor: 'red' }).followsFace).toBe(true);
   });
 });
 

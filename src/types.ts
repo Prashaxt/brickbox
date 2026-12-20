@@ -49,6 +49,14 @@ export interface BrickBoxOptions {
   pressDuration?: number;
   /** "match" follows the element's background, or pass one CSS colour. @default "match" */
   sideColor?: 'match' | (string & {});
+  /** Colour of the walls that face up. Same values as `sideColor`. @default the value of `sideColor` */
+  sideTopColor?: 'match' | (string & {});
+  /** Colour of the walls that face right. @default the value of `sideColor` */
+  sideRightColor?: 'match' | (string & {});
+  /** Colour of the walls that face down. @default the value of `sideColor` */
+  sideBottomColor?: 'match' | (string & {});
+  /** Colour of the walls that face left. @default the value of `sideColor` */
+  sideLeftColor?: 'match' | (string & {});
   /** Lighting on the walls. @default true for "match", false for an explicit colour */
   shading?: boolean;
   /** Where the light comes from: a word, or degrees (0 is top, clockwise). @default "top-left" */

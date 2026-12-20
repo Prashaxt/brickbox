@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- `sideTopColor`, `sideRightColor`, `sideBottomColor` and `sideLeftColor` colour each side of the box on its own. The attributes are `side-top-color`, `side-right-color`, `side-bottom-color` and `side-left-color`. They take the same values as `sideColor`, which stays the fallback for any side you do not set. A side set to `none` or `transparent` has no wall, and a side set to `match` keeps following the face. Walls are left out entirely only when all four sides are `none` or `transparent`. The core grows by about 200 bytes gzipped.
+
 ## 1.0.0
 
 Release Date: 19 November 2026
