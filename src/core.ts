@@ -1,5 +1,6 @@
+import type { Side } from './geometry';
 import type { BrickBoxInstance, BrickBoxOptions, Control } from './types';
-import { classify, clipOutline, clipToBox, colorAt, fitRadii, flatten, inShape, outline, parseGradient, simplify } from './geometry';
+import { classify, clipOutline, clipToBox, colorAt, fitRadii, flatten, inShape, outline, parseGradient, simplify, sideOfAngle } from './geometry';
 import { parseShadow, polysToPath, pressRatio, shadowMatrix, shadowVector } from './parse';
 import type { Pt } from './geometry';
 import { ATTR, STYLES } from './structure';
@@ -28,7 +29,7 @@ function registerProps() {
 export interface Resolved {
   depth: number | string; control: Control; tx: number; ty: number; max: number;
   springBack: boolean; springDur: number; pressSink?: number | string; pressDur: number; shadow?: string; lift?: number | string;
-  side: string; shading: boolean; light: number; persp: number; edge: string; edgeW: number;
+  side: string; sides: Record<Side, string>; followsFace: boolean; shading: boolean; light: number; persp: number; edge: string; edgeW: number;
   touchScroll: boolean; disabled: boolean; reverseHover: boolean; reverseDrag: boolean; ignore?: string;
   tol: number; sens: number; bounce: number; cull: boolean; track: boolean;
 }
@@ -38,12 +39,16 @@ export function resolve(o: BrickBoxOptions): Resolved {
   const a = o.advanced || {};
   if ((o as { pressDepth?: unknown }).pressDepth !== undefined) devWarn('pressDepth was renamed to pressSink in 0.3.0. It is now a percent of depth (0 to 99) and pressDepth is ignored.');
   const side = (o.sideColor ?? 'match').trim();
+  const sides: Record<Side, string> = {
+    top: (o.sideTopColor ?? side).trim(), right: (o.sideRightColor ?? side).trim(),
+    bottom: (o.sideBottomColor ?? side).trim(), left: (o.sideLeftColor ?? side).trim(),
+  };
   return {
     depth: o.depth ?? 24, control: o.control ?? 'hover',
     tx: o.tilt?.x ?? 14, ty: o.tilt?.y ?? 22, max: o.maxAngle ?? 60,
     springBack: o.springBack ?? true, springDur: o.springDuration ?? 700,
     pressSink: o.pressSink, pressDur: o.pressDuration ?? 150, shadow: o.shadow, lift: o.lift,
-    side, shading: o.shading ?? side === 'match',
+    side, sides, followsFace: Object.values(sides).includes('match'), shading: o.shading ?? side === 'match',
     light: typeof o.light === 'number' ? o.light : LIGHT[o.light ?? 'top-left'] ?? 315,
     persp: o.perspective ?? 1000, edge: o.edgeColor ?? 'none', edgeW: o.edgeWidth ?? 1,
     touchScroll: o.touchScroll ?? true, disabled: o.disabled ?? false,
@@ -343,14 +348,17 @@ export function brickbox(root: HTMLElement, options: BrickBoxOptions = {}): Bric
     if (!drag && !hover) setT(o.tx, o.ty);
   }
 
+  const isHidden = (c: string) => c === 'none' || c === 'transparent';
+  const noWalls = () => Object.values(o.sides).every(isHidden);
+
   /** What the walls' shape depends on, and separately what their colours depend on, read from the face's computed style. */
   const wallKeys = (cs: CSSStyleDeclaration, w: number, h: number) => ({
     geo: [
       w, h, o.tol, cs.getPropertyValue('clip-path') || cs.getPropertyValue('-webkit-clip-path'),
       ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((k) => cs.getPropertyValue(`border-${k}-radius`)).join(' '),
-      o.edge, o.edgeW, o.cull, o.side === 'none' || o.side === 'transparent',
+      o.edge, o.edgeW, o.cull, noWalls(),
     ].join('|'),
-    paint: [cs.backgroundImage, cs.backgroundColor, o.side, o.shading, o.light].join('|'),
+    paint: [cs.backgroundImage, cs.backgroundColor, o.side, Object.values(o.sides).join(','), o.shading, o.light].join('|'),
   });
 
   /** Colour every strip. This is all that changes when only the face's colour does, so the strips are not rebuilt. */
@@ -358,10 +366,12 @@ export function brickbox(root: HTMLElement, options: BrickBoxOptions = {}): Bric
     const bi = cs.backgroundImage, G = bi.startsWith('linear-gradient') ? parseGradient(bi) : null;
     let solid = cs.backgroundColor;
     if (solid === 'rgba(0, 0, 0, 0)' || solid === 'transparent') solid = 'rgb(120,120,130)';
-    const match = o.side === 'match', col = match ? solid : o.side;
+    const hidden = (c: string) => c === 'none' || c === 'transparent';
     const ph = (o.light * Math.PI) / 180, Lx = Math.sin(ph), Ly = -Math.cos(ph);
     for (const s of strips) {
       const lit = (-Math.sin(s.a) * Lx + Math.cos(s.a) * Ly + 1) / 2, a0 = 0.08 + 0.3 * (1 - lit), a1 = a0 + 0.28;
+      const c = o.sides[sideOfAngle(s.a)], match = c === 'match', col = match ? solid : c;
+      s.el.style.visibility = hidden(c) ? 'hidden' : '';
       const base = match && G ? `linear-gradient(90deg,${colorAt(G, s.x0, s.y0, w, h)},${colorAt(G, s.x1, s.y1, w, h)})` : `linear-gradient(${col},${col})`;
       s.el.style.background = (o.shading ? `linear-gradient(rgba(0,0,0,${a0.toFixed(2)}),rgba(0,0,0,${a1.toFixed(2)})),` : '') + base;
     }
@@ -375,7 +385,7 @@ export function brickbox(root: HTMLElement, options: BrickBoxOptions = {}): Bric
       shape = shapePolys(cs, w, h, o.tol, root);
       strips = [];
       const frag = document.createDocumentFragment();
-      if (o.side !== 'none' && o.side !== 'transparent') {
+      if (!noWalls()) {
         const ec = o.edge === 'none' || o.edge === '' ? null : o.edge === 'auto' ? 'rgba(0,0,0,.5)' : o.edge;
         for (const P of shape) {
           const n = P.length;
@@ -548,7 +558,7 @@ export function brickbox(root: HTMLElement, options: BrickBoxOptions = {}): Bric
     if (!visible || !shape.length || !o.track || o.disabled) return;
     const cs = getComputedStyle(child), keys = wallKeys(cs, m.w, m.h);
     if (keys.geo !== wallKey) build();
-    else if (o.side === 'match' && keys.paint !== paintKey) { paintKey = keys.paint; paintWalls(cs, m.w, m.h); }
+    else if (o.followsFace && keys.paint !== paintKey) { paintKey = keys.paint; paintWalls(cs, m.w, m.h); }
   };
   const queue = () => { if (!colourRaf) colourRaf = requestAnimationFrame(() => { colourRaf = 0; recolour(); }); };
   const loop = () => { recolour(); loopRaf = running > 0 ? requestAnimationFrame(loop) : 0; };

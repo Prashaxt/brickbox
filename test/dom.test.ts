@@ -260,3 +260,76 @@ describe('house rules', () => {
   });
 });
 
+
+describe('per-side colours', () => {
+  const SHARP = '<div style="width:200px;height:120px">box</div>'; // four walls, in the order left, bottom, right, top
+  const strips = (m: Mounted) => [...m.wrap.querySelectorAll<HTMLElement>('[data-bb=walls] i')];
+
+  it('paints each wall with the colour of the side it faces', () => {
+    const m = box({ sideTopColor: 'red', sideRightColor: 'green', sideBottomColor: 'blue', sideLeftColor: 'yellow', shading: false }, SHARP);
+    const [left, bottom, right, top] = strips(m).map((s) => s.style.background);
+    expect(left).toContain('yellow'); expect(bottom).toContain('blue'); expect(right).toContain('green'); expect(top).toContain('red');
+  });
+
+  it('uses sideColor for sides that have no colour of their own', () => {
+    const m = box({ sideColor: 'purple', sideTopColor: 'red', shading: false }, SHARP);
+    const [left, bottom, right, top] = strips(m).map((s) => s.style.background);
+    expect(top).toContain('red');
+    for (const s of [left, bottom, right]) expect(s).toContain('purple');
+  });
+
+  it('hides the walls of a side set to none or transparent, and only those', () => {
+    const m = box({ sideColor: 'red', sideLeftColor: 'none', sideTopColor: 'transparent' }, SHARP);
+    expect(strips(m).map((s) => s.style.visibility)).toEqual(['hidden', '', '', 'hidden']);
+  });
+
+  it('builds no walls at all when every side is none or transparent', () => {
+    const m = box({ sideColor: 'none' }, SHARP);
+    expect(strips(m).length).toBe(0);
+    const n = box({ sideTopColor: 'none', sideRightColor: 'none', sideBottomColor: 'transparent', sideLeftColor: 'none' }, SHARP);
+    expect(strips(n).length).toBe(0);
+  });
+
+  it('shows a hidden side again after update()', () => {
+    const m = box({ sideColor: 'red', sideLeftColor: 'none' }, SHARP);
+    m.box.update({ sideLeftColor: undefined });
+    expect(strips(m).map((s) => s.style.visibility)).toEqual(['', '', '', '']);
+  });
+
+  it('keeps matching the face on the sides set to match', () => {
+    const m = box({ sideColor: 'red', sideBottomColor: 'match', shading: false }, '<div style="width:200px;height:120px;background-color:rgb(10, 20, 30)">box</div>');
+    const [left, bottom] = strips(m).map((s) => s.style.background);
+    expect(bottom).toContain('rgb(10, 20, 30)');
+    expect(left).toContain('red');
+  });
+});
+
+describe('per-side colours follow the face', () => {
+  const style = document.createElement('style');
+  style.textContent = '.tk-red { background-color: rgb(255, 0, 0); } .tk-blue { background-color: rgb(0, 0, 255); }';
+  const FACE = '<div class="tk-blue" style="width:200px;height:120px">box</div>'; // four walls: left, bottom, right, top
+  const walls = (m: Mounted) => [...m.wrap.querySelectorAll<HTMLElement>('[data-bb=walls] i')].map((i) => i.style.background);
+  const settle = () => new Promise((r) => setTimeout(r, 120));
+  document.head.appendChild(style);
+
+  it('repaints a match side when the face colour changes, and leaves the other sides alone', async () => {
+    const m = box({ sideColor: 'green', sideBottomColor: 'match', shading: false }, FACE);
+    expect(walls(m)[1]).toContain('rgb(0, 0, 255)');
+    m.child.className = 'tk-red'; await settle();
+    const [left, bottom, right, top] = walls(m);
+    expect(bottom).toContain('rgb(255, 0, 0)');
+    for (const s of [left, right, top]) expect(s).toContain('green');
+  });
+
+  it('still repaints when every side is match', async () => {
+    const m = box({ sideColor: 'match', shading: false }, FACE);
+    m.child.className = 'tk-red'; await settle();
+    for (const s of walls(m)) expect(s).toContain('rgb(255, 0, 0)');
+  });
+
+  it('does not repaint sides set to a fixed colour', async () => {
+    const m = box({ sideColor: 'green', shading: false }, FACE);
+    m.child.className = 'tk-red'; await settle();
+    for (const s of walls(m)) expect(s).toContain('green');
+  });
+});

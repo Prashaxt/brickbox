@@ -83,24 +83,24 @@ describe('gradient parsing', () => {
 });
 
 describe('sideOfAngle', () => {
+  const deg = (d: number) => (d * Math.PI) / 180;
+
   it.each([
-    [0, 'bottom'], [20, 'bottom'], [44.9, 'bottom'], [-44.9, 'bottom'], [360, 'bottom'],
+    [0, 'bottom'], [20, 'bottom'], [-44.9, 'bottom'], [44.9, 'bottom'], [360, 'bottom'],
     [90, 'left'], [100, 'left'], [45.1, 'left'], [134.9, 'left'], [450, 'left'],
-    [-90, 'right'], [270, 'right'], [300, 'right'], [-100, 'right'], [-45.1, 'right'], [-134.9, 'right'],
     [180, 'top'], [-180, 'top'], [200, 'top'], [135.1, 'top'], [-135.1, 'top'], [540, 'top'], [-540, 'top'],
-  ])('maps %s degrees to %s', (degrees, side) => {
-    expect(sideOfAngle(degrees * Math.PI / 180)).toBe(side);
+    [-90, 'right'], [270, 'right'], [300, 'right'], [-100, 'right'], [-45.1, 'right'], [-134.9, 'right'],
+  ])('%d degrees faces %s', (d, side) => {
+    expect(sideOfAngle(deg(d))).toBe(side);
   });
 
-  it.each([NaN, Infinity, -Infinity])('uses bottom for %s', angle => {
-    expect(sideOfAngle(angle)).toBe('bottom');
+  it('returns bottom for angles that are not numbers', () => {
+    for (const a of [NaN, Infinity, -Infinity]) expect(sideOfAngle(a)).toBe('bottom');
   });
 
-  it('classifies the walls of a counter-clockwise rectangle in outline order', () => {
-    const points = outline(100, 50, [0, 0, 0, 0], 0.25);
-    expect(points.map(([x, y], i) => {
-      const [nextX, nextY] = points[(i + 1) % points.length];
-      return sideOfAngle(Math.atan2(nextY - y, nextX - x));
-    })).toEqual(['left', 'bottom', 'right', 'top']);
+  it('gives left, bottom, right, top for the edges of a sharp rectangle, in outline order', () => {
+    const P = outline(100, 50, [0, 0, 0, 0], 0.25);
+    const sides = P.map((p, i) => { const q = P[(i + 1) % P.length]; return sideOfAngle(Math.atan2(q[1] - p[1], q[0] - p[0])); });
+    expect(sides).toEqual(['left', 'bottom', 'right', 'top']);
   });
 });
