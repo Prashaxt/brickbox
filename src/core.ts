@@ -198,11 +198,11 @@ interface Structure { persp: HTMLElement; obj: HTMLElement; sink: HTMLElement; w
 
 /** Use the structure React rendered, or build it around the root's single element child. */
 function ensureStructure(root: HTMLElement): Structure {
-  const q = (n: string) => root.querySelector<HTMLElement>(`[${ATTR}="${n}"]`);
-  const existing = q('persp');
+  const q = (from: HTMLElement, n: string) => from.querySelector<HTMLElement>(`:scope > [${ATTR}="${n}"]`);
+  const existing = q(root, 'persp');
   if (existing) {
-    const sink = q('sink')!;
-    return { persp: existing, obj: q('obj')!, sink, walls: q('walls')!, child: sink.firstElementChild as HTMLElement, built: false };
+    const obj = q(existing, 'obj')!, sink = q(obj, 'sink')!;
+    return { persp: existing, obj, sink, walls: q(sink, 'walls')!, child: sink.firstElementChild as HTMLElement, built: false };
   }
   const child = root.firstElementChild as HTMLElement | null;
   if (!child) throw new Error('brickbox: the root needs one element child');
