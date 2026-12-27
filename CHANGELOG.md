@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
+
+Release Date: 27 December 2026
 
 Fixed:
 
